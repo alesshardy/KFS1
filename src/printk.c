@@ -1,137 +1,208 @@
+#include "vga.h"
 #include "printk.h"
+#include "kstring.h"
 
-size_t	ft_putchar(int c)
+static size_t	ft_count_unsigned(unsigned int n)
 {
-	vga_putchar((char)c);
-	return (1);
-}
+	size_t	count;
+	unsigned int	nb;
 
-size_t	ft_putstr(const char *str)
-{
-	size_t	len;
-
-	len = 0;
-	while (*str)
+	count = 0;
+	nb = n;
+	if (nb == 0)
+		return (1);
+	while (nb > 0)
 	{
-		vga_putchar(*str);
-		++len;
-		++str;
+		nb /= 10;
+		count++;
 	}
-	return (len);
+	return (count);
 }
 
-/* -- conversions de nombres ------------------------------------------------- */
-
-/* signé, base 10 : pour %d / %i */
-size_t	ft_digit(long nbr, int base)
+static void	ft_unsigned_nbr(unsigned int nb)
 {
-	size_t	len;
-
-	if (nbr < 0)
+	if (nb >= 10)
 	{
-		ft_putchar('-');    /* avant : write(1, "-", 1) */
-		return (ft_digit(-nbr, base) + 1);
+		ft_unsigned_nbr(nb / 10);
+		ft_unsigned_nbr(nb % 10);
 	}
-	else if (nbr < base)
-		return (ft_putchar("0123456789abcdef"[nbr]));
 	else
+		vga_putchar(nb + '0');
+}
+
+static int	ft_unsigned(va_list *arg)
+{
+	unsigned int	u;
+
+	u = (unsigned int)va_arg(*arg, unsigned int);
+	ft_unsigned_nbr(u);
+	return (ft_count_unsigned(u));
+}
+
+
+static int	ft_count_putnbr_base(unsigned int nbr)
+{
+	int		count;
+
+	count = 0;
+	if (nbr == 0)
+		return (1);
+	while (nbr > 0)
 	{
-		len = ft_digit(nbr / base, base);
-		return (len + ft_digit(nbr % base, base));
+		nbr = nbr / 16;
+		count++;
 	}
+	return (count);
 }
 
-/* NON signé, base + majuscule au choix : pour %x %X %u %p
- * (remplace l'ancien (long)va_arg(unsigned int) qui cassait en 32 bits) */
-size_t	ft_digit_u(unsigned long nbr, unsigned long base, int uppercase)
+static void	ft_putnbr_base(unsigned int nbr, char *base)
 {
-	const char	*symbols;
-	size_t		len;
-
-	if (uppercase)
-		symbols = "0123456789ABCDEF";
-	else
-		symbols = "0123456789abcdef";
-	if (nbr < base)
-		return (ft_putchar(symbols[nbr]));
-	len = ft_digit_u(nbr / base, base, uppercase);
-	return (len + ft_digit_u(nbr % base, base, uppercase));
-}
-
-/* -- formats %p et %s (va_list par POINTEUR) -------------------------------- */
-
-size_t	ft_format_ptr(va_list *args, size_t len)
-{
-	unsigned long	ptr;
-
-	ptr = (unsigned long)va_arg(*args, void *);
-	if (ptr == 0)
-		len += ft_putstr("(nil)");
-	else
+	if (nbr >= 16)
 	{
-		len += ft_putstr("0x");
-		len += ft_digit_u(ptr, 16, 0);
+		ft_putnbr_base(nbr / 16, base);
+		ft_putnbr_base(nbr % 16, base);
 	}
-	return (len);
-}
-
-size_t	ft_format_str(va_list *args, size_t len)
-{
-	char	*str;
-
-	str = va_arg(*args, char *);
-	if (str == NULL)
-		len += ft_putstr("(null)");
 	else
-		len += ft_putstr(str);
-	return (len);
+		vga_putchar(base[nbr]);
 }
 
-/* -- aiguillage d'un spécificateur (va_list par POINTEUR) ------------------- */
-
-size_t	ft_format(char c, va_list *args)
+static int	ft_hexa_min(va_list *arg)
 {
-	size_t	len;
+	unsigned int	x;
 
-	len = 0;
-	if (c == 'c')
-		len += ft_putchar(va_arg(*args, int));
-	else if (c == 's')
-		len += ft_format_str(args, len);
-	else if (c == 'd' || c == 'i')
-		len += ft_digit((long)va_arg(*args, int), 10);
-	else if (c == 'x')
-		len += ft_digit_u((unsigned int)va_arg(*args, unsigned int), 16, 0);
-	else if (c == 'X')
-		len += ft_digit_u((unsigned int)va_arg(*args, unsigned int), 16, 1);
-	else if (c == 'u')
-		len += ft_digit_u((unsigned int)va_arg(*args, unsigned int), 10, 0);
-	else if (c == 'p')
-		len += ft_format_ptr(args, len);
-	else if (c == '%')
-		len += ft_putchar('%');             
-	return (len);
+	x = (unsigned int)va_arg(*arg, unsigned int);
+	ft_putnbr_base(x, "0123456789abcdef");
+	return (ft_count_putnbr_base(x));
 }
 
-/* -- point d'entrée --------------------------------------------------------- */
-
-int	ft_printk(const char *str, ...)
+static int	ft_hexa_maj(va_list *arg)
 {
-	va_list	args;
-	size_t	len;
+	unsigned int	xx;
 
-	if (!str)
-		return (-1);
-	va_start(args, str);
-	len = 0;
-	while (*str)
+	xx = (unsigned int)va_arg(*arg, unsigned int);
+	ft_putnbr_base(xx, "0123456789ABCDEF");
+	return (ft_count_putnbr_base(xx));
+}
+
+static int	ft_pointeur(va_list *arg)
+{
+	unsigned int	n;
+
+	n = (unsigned int)va_arg(*arg, void *);
+	if (n == 0) {
+		vga_putstr("(nil)");
+		return (k_strlen("(nil)"));
+	}
+	vga_putstr("0x");
+	ft_putnbr_base(n, "0123456789abcdef");
+	return (ft_count_putnbr_base(n) + 2);
+}
+
+static size_t	ft_count_sign(int n)
+{
+	size_t	count;
+	unsigned int	nb;
+
+	count = 0;
+	if (n < 0) {
+		count++;
+		nb = -(unsigned int)n;
+	}
+	else
+		nb = n;
+	if (nb == 0)
+		return (1);
+	while (nb > 0)
 	{
-		if (*str == '%')
-			len += ft_format(*(++str), &args);
+		nb /= 10;
+		count++;
+	}
+	return (count);
+}
+
+static void	ft_putnbr(int n)
+{
+	unsigned int	nb;
+
+	if (n < 0)
+	{
+		vga_putchar('-');
+		nb = -(unsigned int)n;
+	}
+	else
+		nb = n;
+	if (nb >= 10)
+	{
+		ft_putnbr(nb / 10);
+		ft_putnbr(nb % 10);
+	}
+	else
+		vga_putchar(nb + '0');
+}
+
+static int	ft_int(va_list *arg)
+{
+	int	d;
+
+	d = va_arg(*arg, int);
+	ft_putnbr(d);
+	return (ft_count_sign(d));
+}
+
+static int	ft_search_arg(va_list *arg, char c)
+{
+	if (c == 'c') {
+		vga_putchar(va_arg(*arg, int));
+		return (1);
+	}
+	if (c == 's') {
+		const char *str = va_arg(*arg, const char *);
+		if (!str)
+			str = "(null)";
+		vga_putstr(str);
+		return (k_strlen(str));
+	}
+	if (c == 'p')
+		return (ft_pointeur(arg));
+	if (c == 'd' || c == 'i')
+		return (ft_int(arg));
+	if (c == 'u')
+		return (ft_unsigned(arg));
+	if (c == 'x')
+		return (ft_hexa_min(arg));
+	if (c == 'X')
+		return (ft_hexa_maj(arg));
+	if (c == '%') {
+		vga_putchar('%');
+		return (1);
+	}
+	return (0);
+}
+
+int	printk(const char *format, ...)
+{
+	va_list	arg;
+	int		i;
+	int		count;
+
+	va_start(arg, format);
+	i = 0;
+	count = 0;
+	while (format[i])
+	{
+		if (format[i] == '%')
+		{
+			if (format[i + 1] == '\0') break;
+			count += ft_search_arg(&arg, format[i + 1]);
+			i++;
+		}
 		else
-			len += ft_putchar(*str);
-		++str;
+		{
+			vga_putchar(format[i]);
+			count++;
+		}
+		i++;
 	}
-	va_end(args);
-	return ((int)len);
+	va_end(arg);
+	return (count);
 }

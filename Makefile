@@ -28,7 +28,7 @@ ASFLAGS   = -f elf32
 LDFLAGS   = -m elf_i386 -T linker.ld -nostdlib
 
 ASM_SRCS  = src/boot.asm
-C_SRCS    = src/kernel.c src/vga.c src/kstring.c src/keyboard.c src/printk.c
+C_SRCS    = src/kernel.c src/vga.c src/kstring.c src/printk.c src/keyboard.c
 
 # transforme src/xxx.asm et src/xxx.c en build/xxx.o
 OBJS      = $(ASM_SRCS:src/%.asm=$(BUILD)/%.o) $(C_SRCS:src/%.c=$(BUILD)/%.o)

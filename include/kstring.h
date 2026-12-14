@@ -1,7 +1,7 @@
 #ifndef KSTRING_H
 # define KSTRING_H
 
-# include <stddef.h>
+# include "types.h"
 
 size_t	k_strlen(const char *s);
 int		k_strcmp(const char *s1, const char *s2);
